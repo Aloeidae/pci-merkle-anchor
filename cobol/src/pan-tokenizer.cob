@@ -22,7 +22,7 @@
        WORKING-STORAGE SECTION.
        01  WS-IN-PATH                  PIC X(256) VALUE "clearing.dat".
        01  WS-OUT-PATH                 PIC X(256) VALUE "audit.dat".
-       01  WS-SALT                     PIC X(16) VALUE "PCI-CDE-SALT-01 ".
+       01  WS-SALT                 PIC X(16) VALUE "PCI-CDE-SALT-01 ".
        01  WS-ENV-SALT                 PIC X(16) VALUE SPACES.
        01  WS-IN-STATUS                PIC XX VALUE "00".
        01  WS-OUT-STATUS               PIC XX VALUE "00".
