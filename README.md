@@ -4,7 +4,14 @@
 
 A PCI-DSS Requirement 10 tamper-evident clearing tokenizer in GnuCOBOL that anchors batch Merkle roots to a TON Tact smart contract without exposing raw cardholder data.
 
-[Quick Start](#quick-start) | [How It Works](#how-it-works) | [CLI & Env Vars](#cli--env-vars) | [TON Contract](#ton-contract) | [Repo Map](#repo-map)
+[Use Cases](#use-cases) | [Quick Start](#quick-start) | [How It Works](#how-it-works) | [CLI & Env Vars](#cli--env-vars) | [TON Contract](#ton-contract) | [Repo Map](#repo-map)
+
+## Use Cases
+
+- **Tamper-evident PCI audit logs:** PCI-DSS Requirement 10 requires proving that payment logs were not altered. Saving each batch's Merkle root on TON lets auditors verify log integrity without putting any card numbers on a blockchain.
+- **Dispute and chargeback proofs without leaking card numbers:** Prove that a specific card transaction was part of a settled batch (`cli.js verify`) using only its surrogate token and masked PAN.
+- **Keeping raw card data out of modern apps:** Run `pan-tokenizer.cob` inside the Cardholder Data Environment (CDE) to strip raw PANs from legacy clearing files, then scan outbound files with `cli.js scan` before sending data to analytics or Web3 services.
+- **Shared batch reconciliation:** Merchants, payment facilitators, and auditors can check `totalBatches()` and `verifyRoot(batchId, expectedRoot)` on TON to confirm every clearing batch is present and unchanged.
 
 ## How It Works
 
