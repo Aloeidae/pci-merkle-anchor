@@ -1,0 +1,13 @@
+{
+  "name": "pci-merkle-anchor",
+  "version": "1.0.0",
+  "description": "PCI-DSS Req 10 tamper-evident clearing tokenizer in GnuCOBOL with TON Merkle root anchoring",
+  "type": "module",
+  "scripts": {
+    "cli": "node src/cli.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
