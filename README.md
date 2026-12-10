@@ -1,5 +1,7 @@
 # pci-merkle-anchor
 
+[![CI](https://github.com/Aloeidae/pci-merkle-anchor/actions/workflows/ci.yml/badge.svg)](https://github.com/Aloeidae/pci-merkle-anchor/actions/workflows/ci.yml)
+
 A PCI-DSS Requirement 10 tamper-evident clearing tokenizer in GnuCOBOL that anchors batch Merkle roots to a TON Tact smart contract without exposing raw cardholder data.
 
 [Quick Start](#quick-start) | [How It Works](#how-it-works) | [CLI & Env Vars](#cli--env-vars) | [TON Contract](#ton-contract) | [Repo Map](#repo-map)
@@ -55,6 +57,7 @@ docker run --rm pci-merkle-anchor
 | --- | --- | --- |
 | `COBOL_TOKENIZER_BIN` | `cobol/bin/pan-tokenizer` | Path to compiled GnuCOBOL binary |
 | `TOKENIZER_ENGINE` | auto | Set to `js` to force the JS reference engine |
+| `PCI_TOKEN_SALT` | `PCI-CDE-SALT-01 ` | 16-byte salt used for deterministic surrogate tokenization |
 | `TON_ANCHOR_CONTRACT` | `EQ_UNDEPLOYED_DRY_RUN` | Deployed `MerkleAnchor` contract address |
 | `TON_RPC_URL` | `https://testnet.toncenter.com/api/v2/jsonRPC` | TON Center JSON-RPC endpoint |
 | `TON_API_KEY` | unset | Optional TON Center API key |
@@ -67,6 +70,7 @@ docker run --rm pci-merkle-anchor
 - `receive(msg: AnchorBatch)`: owner-only; stores `(batchId, merkleRoot, recordCount, totalMinorUnits, anchoredAt)` once per `batchId` and emits `AnchorRecorded`.
 - `get fun anchor(batchId: Int): BatchAnchor?`: returns stored anchor metadata.
 - `get fun latestBatch(): Int`: returns the highest anchored batch ID.
+- `get fun totalBatches(): Int`: returns the total number of anchored batches.
 - `get fun verifyRoot(batchId: Int, expectedRoot: Int): Bool`: checks whether a batch root matches on-chain state.
 
 ## Repo Map

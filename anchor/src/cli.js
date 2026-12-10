@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { tokenizeClearingFile } from './cobol-batch.js';
 import { buildMerkleTree, getProof, verifyProof } from './merkle.js';
 import { assertPciSafe, scanForPciLeaks } from './pci-guard.js';
@@ -48,7 +49,8 @@ function usage() {
   node src/cli.js scan <file>`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('cli.js')) {
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
   const [cmd, ...args] = process.argv.slice(2);
 
   if (cmd === 'process') {

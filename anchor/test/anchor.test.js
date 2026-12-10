@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { processClearingBatch } from '../src/cli.js';
+import { tokenizeClearingFile } from '../src/cobol-batch.js';
 import { buildMerkleTree, getProof, hashLeaf, hashPair, verifyProof } from '../src/merkle.js';
 import { assertPciSafe, scanForPciLeaks } from '../src/pci-guard.js';
 
 const SAMPLE_BATCH = resolve(import.meta.dirname, '../../sample-data/clearing-batch-001.dat');
+const COBOL_BIN = resolve(import.meta.dirname, '../../cobol/bin/pan-tokenizer');
 
 test('builds Merkle tree and verifies inclusion proofs for every leaf', () => {
   const records = [
@@ -70,4 +72,34 @@ test('tokenizes sample clearing batch, drops invalid PAN, and verifies Merkle pr
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }
+});
+
+test('changes surrogate tokens when PCI_TOKEN_SALT changes', () => {
+  const defaultRes = tokenizeClearingFile(SAMPLE_BATCH, { engine: 'js' });
+  const rotatedRes = tokenizeClearingFile(SAMPLE_BATCH, {
+    engine: 'js',
+    salt: 'ROTATED-SALT-02 ',
+  });
+
+  assert.notEqual(defaultRes.records[0].panToken, rotatedRes.records[0].panToken);
+  assert.equal(defaultRes.records[0].maskedPan, rotatedRes.records[0].maskedPan);
+});
+
+test('matches GnuCOBOL binary tokenization identically against JS reference engine', { skip: !existsSync(COBOL_BIN) }, () => {
+  const cobolRes = tokenizeClearingFile(SAMPLE_BATCH, { cobolBin: COBOL_BIN });
+  const jsRes = tokenizeClearingFile(SAMPLE_BATCH, { engine: 'js' });
+
+  assert.equal(cobolRes.engine, 'gnucobol');
+  assert.equal(jsRes.engine, 'js-reference');
+  assert.deepEqual(cobolRes.records, jsRes.records);
+
+  const cobolRotated = tokenizeClearingFile(SAMPLE_BATCH, {
+    cobolBin: COBOL_BIN,
+    salt: 'ROTATED-SALT-02 ',
+  });
+  const jsRotated = tokenizeClearingFile(SAMPLE_BATCH, {
+    engine: 'js',
+    salt: 'ROTATED-SALT-02 ',
+  });
+  assert.deepEqual(cobolRotated.records, jsRotated.records);
 });

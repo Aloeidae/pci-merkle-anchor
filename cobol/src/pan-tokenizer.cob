@@ -23,6 +23,7 @@
        01  WS-IN-PATH                  PIC X(256) VALUE "clearing.dat".
        01  WS-OUT-PATH                 PIC X(256) VALUE "audit.dat".
        01  WS-SALT                     PIC X(16) VALUE "PCI-CDE-SALT-01 ".
+       01  WS-ENV-SALT                 PIC X(16) VALUE SPACES.
        01  WS-IN-STATUS                PIC XX VALUE "00".
        01  WS-OUT-STATUS               PIC XX VALUE "00".
        01  WS-EOF                      PIC 9(1) VALUE 0.
@@ -49,6 +50,10 @@
            ACCEPT WS-OUT-PATH FROM ARGUMENT-VALUE
            IF WS-OUT-PATH = SPACES
                MOVE "audit.dat" TO WS-OUT-PATH
+           END-IF
+           ACCEPT WS-ENV-SALT FROM ENVIRONMENT "PCI_TOKEN_SALT"
+           IF WS-ENV-SALT NOT = SPACES
+               MOVE WS-ENV-SALT TO WS-SALT
            END-IF
 
            OPEN INPUT IN-FILE

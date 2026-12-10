@@ -61,12 +61,15 @@ function buildSurrogateToken(pan, salt = DEFAULT_SALT) {
 export function tokenizeClearingFile(inputPath, options = {}) {
   const cobolBin = options.cobolBin || process.env.COBOL_TOKENIZER_BIN || DEFAULT_COBOL_BIN;
   const forceJs = options.engine === 'js' || process.env.TOKENIZER_ENGINE === 'js';
+  const salt = options.salt || process.env.PCI_TOKEN_SALT || DEFAULT_SALT;
 
   if (!forceJs && existsSync(cobolBin)) {
     const dir = mkdtempSync(join(tmpdir(), 'pci-anchor-'));
     const outPath = join(dir, 'audit.dat');
     try {
-      execFileSync(cobolBin, [inputPath, outPath], { stdio: 'pipe' });
+      const env = { ...process.env };
+      if (options.salt) env.PCI_TOKEN_SALT = options.salt;
+      execFileSync(cobolBin, [inputPath, outPath], { stdio: 'pipe', env });
       const lines = readFileSync(outPath, 'ascii').split(/\r?\n/).filter(Boolean);
       return {
         engine: 'gnucobol',
@@ -97,7 +100,7 @@ export function tokenizeClearingFile(inputPath, options = {}) {
     return {
       batchId: rec.batchId,
       seqNo: rec.seqNo,
-      panToken: buildSurrogateToken(rec.pan),
+      panToken: buildSurrogateToken(rec.pan, salt),
       maskedPan: maskPan(rec.pan),
       amountCents: rec.amountCents,
       currency: rec.currency,

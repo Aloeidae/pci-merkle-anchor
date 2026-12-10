@@ -25,11 +25,13 @@ message AnchorRecorded {
 contract MerkleAnchor with Deployable, Ownable {
     owner: Address;
     latestBatchId: Int as uint64;
+    batchCount: Int as uint32;
     anchors: map<Int, BatchAnchor>;
 
     init(owner: Address) {
         self.owner = owner;
         self.latestBatchId = 0;
+        self.batchCount = 0;
     }
 
     receive(msg: AnchorBatch) {
@@ -46,6 +48,7 @@ contract MerkleAnchor with Deployable, Ownable {
         };
 
         self.anchors.set(msg.batchId, entry);
+        self.batchCount = self.batchCount + 1;
         if (msg.batchId > self.latestBatchId) {
             self.latestBatchId = msg.batchId;
         }
@@ -63,6 +66,10 @@ contract MerkleAnchor with Deployable, Ownable {
 
     get fun latestBatch(): Int {
         return self.latestBatchId;
+    }
+
+    get fun totalBatches(): Int {
+        return self.batchCount;
     }
 
     get fun verifyRoot(batchId: Int, expectedRoot: Int): Bool {
