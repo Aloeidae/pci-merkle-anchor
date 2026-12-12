@@ -1,17 +1,25 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { processClearingBatch } from '../src/cli.js';
+import {
+  processClearingBatch,
+  validateBatchIntegrity,
+  verifyAllProofs,
+} from '../src/cli.js';
 import { tokenizeClearingFile } from '../src/cobol-batch.js';
 import { buildMerkleTree, getProof, hashLeaf, hashPair, verifyProof } from '../src/merkle.js';
 import { assertPciSafe, scanForPciLeaks } from '../src/pci-guard.js';
+import { verifyOnChainAnchor } from '../src/ton-anchor.js';
 
 const SAMPLE_BATCH = resolve(import.meta.dirname, '../../sample-data/clearing-batch-001.dat');
 const COBOL_BIN = resolve(import.meta.dirname, '../../cobol/bin/pan-tokenizer');
 
-test('builds Merkle tree and verifies inclusion proofs for every leaf', () => {
+test('builds Merkle tree with canonical key ordering and verifies inclusion proofs', () => {
+  assert.equal(hashLeaf({ b: 2, a: 1 }), hashLeaf({ a: 1, b: 2 }));
+
   const records = [
     { seq: 1, amount: 12500 },
     { seq: 2, amount: 49900 },
@@ -35,7 +43,7 @@ test('uses domain separation between leaf hashes and internal node hashes', () =
   assert.notEqual(hashPair(left, right), hashLeaf(combined));
 });
 
-test('detects raw Luhn-valid PANs and track data while allowing masked PANs', () => {
+test('detects PAN, track data, and CVV leaks while allowing Luhn-colliding TKN surrogate tokens', () => {
   const leak = scanForPciLeaks('card=4111111111111111');
   assert.equal(leak.clean, false);
   assert.equal(leak.findings[0].type, 'pan');
@@ -43,12 +51,35 @@ test('detects raw Luhn-valid PANs and track data while allowing masked PANs', ()
   const trackLeak = scanForPciLeaks(';4111111111111111=2612');
   assert.equal(trackLeak.clean, false);
 
-  const safe = scanForPciLeaks('masked=411111******1111 token=TKN-0001234567890123');
-  assert.equal(safe.clean, true);
+  const cvvLeak = scanForPciLeaks('{"cvv": "412"}');
+  assert.equal(cvvLeak.clean, false);
+  assert.equal(cvvLeak.findings[0].type, 'cvv');
+
+  const safeWithLuhnToken = scanForPciLeaks('masked=411111******1111 token=TKN-4111111111111111');
+  assert.equal(safeWithLuhnToken.clean, true);
   assert.throws(() => assertPciSafe({ rawPan: '4111111111111111' }), /PCI-DSS guard/);
 });
 
-test('tokenizes sample clearing batch, drops invalid PAN, and verifies Merkle proofs', async () => {
+test('rejects duplicate sequence numbers and mixed batch IDs', () => {
+  assert.throws(
+    () =>
+      validateBatchIntegrity([
+        { batchId: 'B1', seqNo: 1 },
+        { batchId: 'B1', seqNo: 1 },
+      ]),
+    /Duplicate sequence number/
+  );
+  assert.throws(
+    () =>
+      validateBatchIntegrity([
+        { batchId: 'B1', seqNo: 1 },
+        { batchId: 'B2', seqNo: 2 },
+      ]),
+    /Mixed batch IDs/
+  );
+});
+
+test('tokenizes sample clearing batch, writes batch-summary.json, and verifies all proofs', async () => {
   const outDir = mkdtempSync(join(tmpdir(), 'pci-anchor-test-'));
   try {
     const res = await processClearingBatch(SAMPLE_BATCH, outDir, { mode: 'dry-run' });
@@ -59,18 +90,47 @@ test('tokenizes sample clearing batch, drops invalid PAN, and verifies Merkle pr
     const serializedAudit = readFileSync(join(outDir, 'audit-records.json'), 'utf8');
     assert.equal(scanForPciLeaks(serializedAudit).clean, true);
 
+    const summary = JSON.parse(readFileSync(join(outDir, 'batch-summary.json'), 'utf8'));
+    assert.equal(summary.anchoredRecords, 3);
+    assert.equal(summary.rejectedRecords, 1);
+    assert.equal(summary.totalMinorUnits, '71350');
+
     const receipt = JSON.parse(readFileSync(join(outDir, 'anchor-receipt.json'), 'utf8'));
     const proofs = JSON.parse(readFileSync(join(outDir, 'proofs.json'), 'utf8'));
 
-    assert.equal(receipt.status, 'simulated');
-    assert.equal(receipt.anchor.recordCount, 3);
-    assert.equal(receipt.anchor.totalMinorUnits, 71350);
-
-    for (const item of proofs) {
-      assert.equal(verifyProof(item.record, item.proof, receipt.anchor.merkleRootHex), true);
-    }
+    const allCheck = verifyAllProofs(proofs, receipt);
+    assert.equal(allCheck.verified, true);
+    assert.equal(allCheck.checkedCount, 3);
+    assert.equal(allCheck.totalMinorUnits, '71350');
   } finally {
     rmSync(outDir, { recursive: true, force: true });
+  }
+});
+
+test('verifies anchored Merkle root against TON Center runGetMethod', async () => {
+  let returnMatch = true;
+  const mockRpc = createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    const flag = returnMatch ? '-0x1' : '0x0';
+    res.end(JSON.stringify({ ok: true, result: { exit_code: 0, stack: [['num', flag]] } }));
+  });
+  await new Promise((r) => mockRpc.listen(0, '127.0.0.1', r));
+  const rpcUrl = `http://127.0.0.1:${mockRpc.address().port}/runGetMethod`;
+
+  try {
+    const receipt = {
+      contractAddress: 'EQ_TEST_ANCHOR',
+      anchor: { batchId: 2026120, merkleRootHex: 'ab'.repeat(32), merkleRootUint256: '12345' },
+    };
+
+    const okRes = await verifyOnChainAnchor(receipt, { rpcUrl });
+    assert.equal(okRes.onChainVerified, true);
+
+    returnMatch = false;
+    const badRes = await verifyOnChainAnchor(receipt, { rpcUrl });
+    assert.equal(badRes.onChainVerified, false);
+  } finally {
+    await new Promise((r) => mockRpc.close(r));
   }
 });
 

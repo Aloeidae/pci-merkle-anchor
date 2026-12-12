@@ -4,8 +4,27 @@ import { createHash } from 'node:crypto';
 const LEAF_PREFIX = Buffer.from([0x00]);
 const NODE_PREFIX = Buffer.from([0x01]);
 
+// Deterministic sorted-key JSON so external verifiers produce identical leaf hashes.
+export function canonicalJson(value) {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return '[' + value.map(canonicalJson).join(',') + ']';
+  }
+  const keys = Object.keys(value).sort();
+  return '{' + keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',') + '}';
+}
+
 export function hashLeaf(data) {
-  const buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data), 'utf8');
+  let buf;
+  if (Buffer.isBuffer(data)) {
+    buf = data;
+  } else if (typeof data === 'string') {
+    buf = Buffer.from(data, 'utf8');
+  } else {
+    buf = Buffer.from(canonicalJson(data), 'utf8');
+  }
   return createHash('sha256').update(LEAF_PREFIX).update(buf).digest('hex');
 }
 
@@ -20,9 +39,7 @@ export function buildMerkleTree(records) {
     throw new Error('Cannot build Merkle tree from empty record list');
   }
 
-  const leaves = records.map((rec) =>
-    hashLeaf(typeof rec === 'string' ? rec : JSON.stringify(rec))
-  );
+  const leaves = records.map((rec) => hashLeaf(rec));
   const layers = [leaves];
 
   let current = leaves;
@@ -75,7 +92,7 @@ export function getProof(tree, index) {
 }
 
 export function verifyProof(record, proofBundle, expectedRoot) {
-  let computed = hashLeaf(typeof record === 'string' ? record : JSON.stringify(record));
+  let computed = hashLeaf(record);
   if (proofBundle.leafHash && computed !== proofBundle.leafHash) {
     return false;
   }

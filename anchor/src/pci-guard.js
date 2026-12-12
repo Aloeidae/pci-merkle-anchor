@@ -1,6 +1,8 @@
+const SURROGATE_TOKEN_RE = /\bTKN-\d{16}\b/g;
 const PAN_CANDIDATE_RE = /(?<!\d)(?:\d[ -]?){13,19}(?!\d)/g;
 const TRACK1_RE = /%B\d{13,19}\^[^^]+\^\d{4}/;
 const TRACK2_RE = /;\d{13,19}=\d{4}/;
+const CVV_LABEL_RE = /\b(?:cvv|cvc|cid|cvv2)\b["'\s:=]+\d{3,4}\b/i;
 
 export function isLuhnValid(digits) {
   if (!/^\d{13,19}$/.test(digits)) return false;
@@ -18,7 +20,7 @@ export function isLuhnValid(digits) {
   return sum % 10 === 0;
 }
 
-// Scans text for unmasked PANs or magnetic stripe track sentinels before data leaves CDE.
+// Scans text for unmasked PANs, CVV labels, or track sentinels before data leaves CDE.
 export function scanForPciLeaks(text) {
   const findings = [];
   const str = String(text || '');
@@ -29,8 +31,13 @@ export function scanForPciLeaks(text) {
   if (TRACK2_RE.test(str)) {
     findings.push({ type: 'track2', message: 'Track 2 sentinel detected' });
   }
+  if (CVV_LABEL_RE.test(str)) {
+    findings.push({ type: 'cvv', message: 'CVV/CVC security code detected' });
+  }
 
-  const matches = str.match(PAN_CANDIDATE_RE) || [];
+  // Strip explicitly prefixed surrogate tokens so 16-digit token hashes do not false-positive on Luhn.
+  const scrubbed = str.replace(SURROGATE_TOKEN_RE, 'TKN-REDACTED');
+  const matches = scrubbed.match(PAN_CANDIDATE_RE) || [];
   for (const match of matches) {
     const digits = match.replace(/[ -]/g, '');
     if (isLuhnValid(digits)) {

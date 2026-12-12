@@ -11,7 +11,8 @@ export function buildAnchorPayload({ batchId, merkleRoot, recordCount, totalMino
     merkleRootHex: merkleRoot,
     merkleRootUint256: BigInt('0x' + merkleRoot).toString(),
     recordCount,
-    totalMinorUnits,
+    totalMinorUnits: typeof totalMinorUnits === 'bigint' ? Number(totalMinorUnits) : totalMinorUnits,
+    totalMinorUnitsExact: String(totalMinorUnits),
     createdAt: new Date().toISOString(),
   };
 
@@ -75,5 +76,54 @@ export async function publishAnchor(payload, options = {}) {
     contractAddress: options.contractAddress || process.env.TON_ANCHOR_CONTRACT || '',
     txHash: body.result?.hash || '',
     anchor: payload,
+  };
+}
+
+// Queries MerkleAnchor.verifyRoot(batchId, expectedRoot) via TON Center runGetMethod.
+export async function verifyOnChainAnchor(receipt, options = {}) {
+  const contractAddress =
+    options.contractAddress || receipt?.contractAddress || process.env.TON_ANCHOR_CONTRACT;
+  if (!contractAddress || contractAddress === 'EQ_UNDEPLOYED_DRY_RUN') {
+    throw new Error('A deployed MerkleAnchor contract address (--contract) is required');
+  }
+
+  const endpoint =
+    options.rpcUrl ||
+    process.env.TON_GET_METHOD_URL ||
+    'https://testnet.toncenter.com/api/v2/runGetMethod';
+  const apiKey = options.apiKey || process.env.TON_API_KEY;
+
+  const headers = { 'content-type': 'application/json' };
+  if (apiKey) headers['X-API-Key'] = apiKey;
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      address: contractAddress,
+      method: 'verifyRoot',
+      stack: [
+        ['num', String(receipt.anchor.batchId)],
+        ['num', String(receipt.anchor.merkleRootUint256)],
+      ],
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`TON Center HTTP ${res.status}`);
+  }
+  const body = await res.json();
+  if (!body.ok || body.result?.exit_code !== 0) {
+    throw new Error(`MerkleAnchor.verifyRoot failed (exit=${body.result?.exit_code ?? 'unknown'})`);
+  }
+
+  const top = body.result?.stack?.[0]?.[1];
+  const matched = top !== undefined && String(top) !== '0x0' && String(top) !== '0';
+
+  return {
+    contractAddress,
+    batchId: receipt.anchor.batchId,
+    merkleRootHex: receipt.anchor.merkleRootHex,
+    onChainVerified: matched,
   };
 }

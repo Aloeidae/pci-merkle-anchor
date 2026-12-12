@@ -12,7 +12,7 @@ test:
 
 demo:
 	cd anchor && node src/cli.js process ../sample-data/clearing-batch-001.dat --out ../out
-	cd anchor && node src/cli.js verify ../out/proofs.json ../out/anchor-receipt.json --index 0
+	cd anchor && node src/cli.js verify ../out/proofs.json ../out/anchor-receipt.json --all
 
 clean:
 	rm -rf cobol/bin out

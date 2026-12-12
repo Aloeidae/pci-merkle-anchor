@@ -37,7 +37,7 @@ Process the sample clearing batch and verify a Merkle inclusion proof:
 ```bash
 cd anchor
 node src/cli.js process ../sample-data/clearing-batch-001.dat --out ../out
-node src/cli.js verify ../out/proofs.json ../out/anchor-receipt.json --index 0
+node src/cli.js verify ../out/proofs.json ../out/anchor-receipt.json --all
 node src/cli.js scan ../out/audit-records.json
 ```
 
@@ -54,9 +54,10 @@ docker run --rm pci-merkle-anchor
 
 | Command | Arguments / Flags | Description |
 | --- | --- | --- |
-| `process` | `<clearing.dat> [--out <dir>] [--mode dry-run\|testnet]` | Tokenize batch, check PCI guard, build Merkle proofs, emit anchor receipt |
-| `verify` | `<proofs.json> <anchor-receipt.json> [--index <n>]` | Verify a tokenized record against an anchored Merkle root |
-| `scan` | `<file>` | Scan a file for unmasked Luhn-valid PANs or Track 1/2 sentinels |
+| `process` | `<clearing.dat> [--out <dir>] [--mode dry-run\|testnet]` | Tokenize batch, validate batch integrity, run PCI guard, build Merkle proofs, emit receipt and `batch-summary.json` |
+| `verify` | `<proofs.json> <anchor-receipt.json> [--index <n> \| --all]` | Verify one record (`--index`) or every record + control total (`--all`) against an anchored Merkle root |
+| `verify-onchain` | `<anchor-receipt.json> --contract <EQ...> [--rpc <url>]` | Query `MerkleAnchor.verifyRoot` on TON via TON Center `runGetMethod` |
+| `scan` | `<file>` | Scan a file for unmasked Luhn-valid PANs, CVV labels, or Track 1/2 sentinels |
 
 ### Environment Variables
 
@@ -67,6 +68,7 @@ docker run --rm pci-merkle-anchor
 | `PCI_TOKEN_SALT` | `PCI-CDE-SALT-01 ` | 16-byte salt used for deterministic surrogate tokenization |
 | `TON_ANCHOR_CONTRACT` | `EQ_UNDEPLOYED_DRY_RUN` | Deployed `MerkleAnchor` contract address |
 | `TON_RPC_URL` | `https://testnet.toncenter.com/api/v2/jsonRPC` | TON Center JSON-RPC endpoint |
+| `TON_GET_METHOD_URL` | `https://testnet.toncenter.com/api/v2/runGetMethod` | TON Center `runGetMethod` endpoint for `verify-onchain` |
 | `TON_API_KEY` | unset | Optional TON Center API key |
 | `TON_SIGNED_BOC` | unset | Base64 signed BOC for `testnet` broadcast |
 
